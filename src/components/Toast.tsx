@@ -1,39 +1,57 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { Check, CircleAlert, Info, TriangleAlert, X } from "lucide-react";
 import { useToastStore } from "../store/useToastStore";
-import type { ToastType } from "../types";
+import type { ToastTone } from "../store/useToastStore";
 
-const ICONS: Record<ToastType, string> = {
-  success: "✓",
-  error: "✕",
-  warning: "⚠",
-  info: "ℹ",
-};
-
-const COLORS: Record<ToastType, string> = {
-  success: "border-emerald-500/50 bg-emerald-500/10 text-emerald-300",
-  error: "border-red-500/50 bg-red-500/10 text-red-300",
-  warning: "border-yellow-500/50 bg-yellow-500/10 text-yellow-300",
-  info: "border-blue-500/50 bg-blue-500/10 text-blue-300",
+const TONE: Record<ToastTone, { icon: React.ReactNode; className: string }> = {
+  done: { icon: <Check size={15} strokeWidth={2} />, className: "text-ok" },
+  error: { icon: <CircleAlert size={15} strokeWidth={1.75} />, className: "text-danger" },
+  warn: { icon: <TriangleAlert size={15} strokeWidth={1.75} />, className: "text-warn" },
+  info: { icon: <Info size={15} strokeWidth={1.75} />, className: "text-text-3" },
 };
 
 export function ToastStack() {
   const { toasts, dismiss } = useToastStore();
 
   return (
-    <div className="fixed bottom-6 right-6 flex flex-col gap-2 z-50 pointer-events-none">
-      <AnimatePresence>
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--statusbar-h)+72px)] z-[70] flex flex-col items-center gap-2" aria-live="polite">
+      <AnimatePresence initial={false}>
         {toasts.map((t) => (
           <motion.div
             key={t.id}
-            initial={{ opacity: 0, x: 60, scale: 0.9 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: 60, scale: 0.9 }}
-            transition={{ type: "spring", stiffness: 300, damping: 28 }}
-            onClick={() => dismiss(t.id)}
-            className={`pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border text-sm font-medium shadow-xl backdrop-blur-md cursor-pointer ${COLORS[t.type]}`}
+            layout
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6, transition: { duration: 0.12 } }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            role={t.tone === "error" ? "alert" : "status"}
+            className="pointer-events-auto flex w-[min(400px,calc(100vw-48px))] items-start gap-2.5 rounded-md bg-raised py-2.5 pr-2 pl-3 shadow-pop"
           >
-            <span className="text-base leading-none">{ICONS[t.type]}</span>
-            <span className="text-slate-100">{t.message}</span>
+            <span className={`mt-px shrink-0 ${TONE[t.tone].className}`}>{TONE[t.tone].icon}</span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-[600] text-text-1">{t.title}</p>
+              {t.detail && <p className="mt-0.5 text-xs break-words text-text-3">{t.detail}</p>}
+            </div>
+            {t.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  t.action?.run();
+                  dismiss(t.id);
+                }}
+                className="h-7 shrink-0 rounded-sm px-2 text-xs font-[600] text-mark-text transition-[background-color] duration-(--dur-quick) hover:bg-hover"
+              >
+                {t.action.label}
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={() => dismiss(t.id)}
+              className="flex size-7 shrink-0 items-center justify-center rounded-sm text-text-3 transition-[background-color,color] duration-(--dur-quick) hover:bg-hover hover:text-text-1"
+            >
+              <X size={14} strokeWidth={1.75} />
+            </button>
           </motion.div>
         ))}
       </AnimatePresence>

@@ -1,187 +1,108 @@
-import { motion, AnimatePresence } from "framer-motion";
 import { open as dialogOpen } from "@tauri-apps/plugin-dialog";
+import { FolderOpen, TriangleAlert } from "lucide-react";
+import { Button } from "../ui/Button";
+import { Segmented, Select, Stepper, Switch } from "../ui/Controls";
+import { Dialog, SettingRow } from "../ui/Dialog";
 import { useSettingsStore } from "../store/useSettingsStore";
-import type { OutputMode } from "../types";
+import { useUiStore } from "../store/useUiStore";
+import type { OutputMode, ThemeChoice } from "../types";
 
-interface Props {
-  open: boolean;
-  onClose: () => void;
-}
+export function Settings() {
+  const open = useUiStore((s) => s.settingsOpen);
+  const setOpen = useUiStore((s) => s.setSettings);
+  const s = useSettingsStore();
 
-export function Settings({ open, onClose }: Props) {
-  const settings = useSettingsStore();
-
-  const pickOutputDir = async () => {
+  const pickDir = async () => {
     const dir = await dialogOpen({ multiple: false, directory: true });
-    if (dir) settings.setOutputDir(typeof dir === "string" ? dir : dir[0]);
+    if (dir) s.setOutputDir(Array.isArray(dir) ? dir[0] : dir);
   };
 
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 overflow-y-auto p-4"
-          style={{ background: "rgba(8,8,15,0.75)", backdropFilter: "blur(8px)" }}
-          onClick={onClose}
-        >
-          <div className="flex min-h-full items-center justify-center">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.93, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.93, y: 20 }}
-            transition={{ type: "spring", stiffness: 320, damping: 28 }}
-            onClick={(e) => e.stopPropagation()}
-            className="glass-card w-full max-w-lg p-6 shadow-2xl my-4"
-          >
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-base font-bold gradient-text">Settings</h2>
-              <button onClick={onClose} className="text-slate-500 hover:text-slate-200 transition-colors">✕</button>
-            </div>
-
-            <div className="flex flex-col gap-5">
-              <Section title="Appearance">
-                <Row label="Theme">
-                  <Select
-                    value={settings.theme}
-                    options={[["dark", "Dark"], ["light", "Light"], ["system", "System"]]}
-                    onChange={(v) => settings.setTheme(v as "dark" | "light" | "system")}
-                  />
-                </Row>
-              </Section>
-
-              <Section title="Output">
-                <Row label="Output mode">
-                  <Select
-                    value={settings.outputMode}
-                    options={[
-                      ["Overwrite", "Overwrite original"],
-                      ["SaveCopy", "Save clean copy"],
-                      ["CustomDir", "Custom directory"],
-                    ]}
-                    onChange={(v) => settings.setOutputMode(v as OutputMode)}
-                  />
-                </Row>
-                {settings.outputMode === "CustomDir" && (
-                  <Row label="Output folder">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-mono text-slate-500 truncate max-w-[140px]">
-                        {settings.outputDir ?? "Not set"}
-                      </span>
-                      <button
-                        onClick={pickOutputDir}
-                        className="text-[10px] font-semibold text-violet-400 hover:text-violet-300 border border-violet-500/30 hover:border-violet-400/50 rounded-lg px-2.5 py-1 transition-all"
-                      >
-                        Browse…
-                      </button>
-                    </div>
-                  </Row>
-                )}
-                <Row label="Auto-backup before overwrite">
-                  <Toggle value={settings.autoBackup} onChange={settings.setAutoBackup} />
-                </Row>
-              </Section>
-
-              <Section title="Processing">
-                <Row label={`Threads (${settings.concurrency})`}>
-                  <input
-                    type="range"
-                    min={1}
-                    max={16}
-                    value={settings.concurrency}
-                    onChange={(e) => settings.setConcurrency(Number(e.target.value))}
-                    className="w-32 accent-violet-500"
-                  />
-                </Row>
-              </Section>
-
-              <Section title="System">
-                <Row label="Minimize to tray on close">
-                  <Toggle value={settings.minimizeToTray} onChange={settings.setMinimizeToTray} />
-                </Row>
-              </Section>
-            </div>
-          </motion.div>
+    <Dialog
+      open={open}
+      onClose={() => setOpen(false)}
+      title="Settings"
+      description="Changes apply right away and are kept for next time."
+      footer={
+        <Button variant="primary" onClick={() => setOpen(false)}>
+          Done
+        </Button>
+      }
+    >
+      <h3 className="pt-1 text-xs font-[600] text-text-3">Output</h3>
+      <SettingRow
+        title="Where cleaned files go"
+        hint="Applies to every file in the next run."
+        control={
+          <Select<OutputMode>
+            label="Where cleaned files go"
+            value={s.outputMode}
+            onChange={s.setOutputMode}
+            width={210}
+            options={[
+              { value: "Overwrite", label: "Overwrite the original", hint: "The file is replaced in place." },
+              { value: "SaveCopy", label: "Save a clean copy", hint: "Writes name_clean next to it." },
+              { value: "CustomDir", label: "Save to a folder", hint: "Same name, in a folder you pick." },
+            ]}
+          />
+        }
+      >
+        {s.outputMode === "Overwrite" && !s.autoBackup && (
+          <p className="mt-2.5 flex gap-2 rounded-sm bg-warn-soft px-2.5 py-2 text-xs text-text-2">
+            <TriangleAlert size={14} strokeWidth={1.75} className="mt-px shrink-0 text-warn" />
+            Originals are overwritten and cannot be brought back. Turn on Keep a backup below, or pick Save a clean copy.
+          </p>
+        )}
+        {s.outputMode === "CustomDir" && (
+          <div className="mt-2.5 flex items-center gap-2">
+            <span className={`mono min-w-0 flex-1 truncate rounded-sm bg-sunken px-2.5 py-1.5 text-xs shadow-[inset_0_0_0_1px_var(--line-2)] ${s.outputDir ? "text-text-1" : "text-text-3"}`} title={s.outputDir ?? undefined}>
+              {s.outputDir ?? "No folder picked yet"}
+            </span>
+            <Button size="sm" icon={<FolderOpen size={14} strokeWidth={1.75} />} onClick={pickDir}>
+              {s.outputDir ? "Change" : "Pick folder"}
+            </Button>
           </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">{title}</p>
-      <div className="glass-card p-3 flex flex-col gap-2">{children}</div>
-    </div>
-  );
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between">
-      <span className="text-sm text-slate-300">{label}</span>
-      {children}
-    </div>
-  );
-}
-
-function Select({
-  value,
-  options,
-  onChange,
-}: {
-  value: string;
-  options: [string, string][];
-  onChange: (v: string) => void;
-}) {
-  return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      style={{
-        background: "var(--theme-input-bg)",
-        color: "var(--theme-input-text)",
-        border: "1px solid rgba(109,40,217,0.35)",
-        borderRadius: "8px",
-        padding: "4px 10px",
-        fontSize: "0.75rem",
-        outline: "none",
-        appearance: "none",
-        WebkitAppearance: "none",
-        cursor: "pointer",
-        minWidth: "160px",
-      }}
-    >
-      {options.map(([val, label]) => (
-        <option
-          key={val}
-          value={val}
-          style={{ background: "var(--theme-input-bg)", color: "var(--theme-input-text)" }}
-        >
-          {label}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      onClick={() => onChange(!value)}
-      className={`w-10 h-5 rounded-full transition-all duration-200 relative ${
-        value ? "bg-violet-600" : "bg-slate-700"
-      }`}
-    >
-      <span
-        className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform duration-200 ${
-          value ? "translate-x-5" : "translate-x-0"
-        }`}
+        )}
+      </SettingRow>
+      <SettingRow
+        title="Keep a backup"
+        hint={
+          s.outputMode === "Overwrite"
+            ? "Copies each original to name.orig before it is overwritten."
+            : "Only used with Overwrite the original. Copies are already safe."
+        }
+        control={<Switch label="Keep a backup" checked={s.autoBackup} onChange={s.setAutoBackup} disabled={s.outputMode !== "Overwrite"} />}
       />
-    </button>
+
+      <h3 className="pt-5 text-xs font-[600] text-text-3">Processing</h3>
+      <SettingRow
+        title="Files at once"
+        hint="How many files are cleaned at the same time. More is faster for big folders."
+        control={<Stepper label="Files at once" value={s.concurrency} min={1} max={16} onChange={s.setConcurrency} />}
+      />
+
+      <h3 className="pt-5 text-xs font-[600] text-text-3">Appearance and window</h3>
+      <SettingRow
+        title="Theme"
+        hint="System follows your desktop setting."
+        control={
+          <Segmented<ThemeChoice>
+            label="Theme"
+            value={s.theme}
+            onChange={s.setTheme}
+            options={[
+              { value: "light", label: "Light" },
+              { value: "dark", label: "Dark" },
+              { value: "system", label: "System" },
+            ]}
+          />
+        }
+      />
+      <SettingRow
+        title="Close to the tray"
+        hint="The close button hides the window to the system tray instead of quitting. On GNOME the tray needs the AppIndicator extension."
+        control={<Switch label="Close to the tray" checked={s.minimizeToTray} onChange={s.setMinimizeToTray} />}
+      />
+    </Dialog>
   );
 }

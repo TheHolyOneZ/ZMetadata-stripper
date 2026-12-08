@@ -14,23 +14,20 @@ export function computeScore(fields: MetadataField[]): number {
   return score;
 }
 
-export function scoreLabel(score: number): string {
-  if (score >= 80) return "Critical";
-  if (score >= 60) return "High";
-  if (score >= 30) return "Medium";
-  return "Low";
+export type Exposure = "none" | "low" | "medium" | "high" | "critical";
+
+export function exposure(score: number): Exposure {
+  if (score <= 0) return "none";
+  if (score >= 80) return "critical";
+  if (score >= 60) return "high";
+  if (score >= 30) return "medium";
+  return "low";
 }
 
-export function scoreColor(score: number): string {
-  if (score >= 80) return "text-red-400";
-  if (score >= 60) return "text-orange-400";
-  if (score >= 30) return "text-yellow-400";
-  return "text-emerald-400";
-}
-
-export function scoreBg(score: number): string {
-  if (score >= 80) return "bg-red-500/20 border-red-500/40";
-  if (score >= 60) return "bg-orange-500/20 border-orange-500/40";
-  if (score >= 30) return "bg-yellow-500/20 border-yellow-500/40";
-  return "bg-emerald-500/20 border-emerald-500/40";
-}
+export const EXPOSURE_LABEL: Record<Exposure, string> = {
+  none: "Nothing found",
+  low: "Low exposure",
+  medium: "Some exposure",
+  high: "High exposure",
+  critical: "Reveals location or identity",
+};

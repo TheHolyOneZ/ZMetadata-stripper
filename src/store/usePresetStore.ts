@@ -1,22 +1,46 @@
 import { create } from "zustand";
-import type { Preset } from "../types";
+import { getStripOptions } from "../lib/tauri";
+import type { Preset, StripOptions } from "../types";
 
-const BUILT_IN: Preset[] = [
-  { id: "max_privacy",    label: "Max Privacy",    description: "Strip everything — full forensic-safe clean." },
-  { id: "keep_quality",   label: "Keep Quality",   description: "Strip GPS & author, keep ICC & exposure data." },
-  { id: "social_media",   label: "Social Media",   description: "Strip GPS & author, inject neutral metadata option." },
-  { id: "documents_only", label: "Documents Only", description: "Focused on PDF / Office metadata scrub." },
+export const PRESETS: Preset[] = [
+  {
+    id: "max_privacy",
+    label: "Max privacy",
+    description: "Removes everything it can find. Only the photo orientation stays.",
+  },
+  {
+    id: "keep_quality",
+    label: "Keep quality",
+    description: "Removes location and author. Keeps camera settings, dates and colour profile.",
+  },
+  {
+    id: "social_media",
+    label: "Social media",
+    description: "Removes location, author and dates. Keeps camera settings and colour profile.",
+  },
+  {
+    id: "documents_only",
+    label: "Documents",
+    description: "Removes author, dates and software names. Leaves camera data in photos.",
+  },
 ];
 
 interface PresetStore {
-  presets: Preset[];
-  addCustomPreset: (p: Preset) => void;
-  removeCustomPreset: (id: string) => void;
+  options: Record<string, StripOptions>;
+  load: (id: string) => Promise<StripOptions>;
 }
 
-export const usePresetStore = create<PresetStore>((set) => ({
-  presets: BUILT_IN,
-  addCustomPreset: (p) => set((s) => ({ presets: [...s.presets, p] })),
-  removeCustomPreset: (id) =>
-    set((s) => ({ presets: s.presets.filter((p) => p.id !== id) })),
+export const usePresetStore = create<PresetStore>((set, get) => ({
+  options: {},
+  load: async (id) => {
+    const cached = get().options[id];
+    if (cached) return cached;
+    const opts = await getStripOptions(id);
+    set((s) => ({ options: { ...s.options, [id]: opts } }));
+    return opts;
+  },
 }));
+
+export function presetLabel(id: string): string {
+  return PRESETS.find((p) => p.id === id)?.label ?? "Max privacy";
+}

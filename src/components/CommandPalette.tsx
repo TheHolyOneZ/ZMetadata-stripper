@@ -1,123 +1,177 @@
-import { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Eraser, FolderPlus, Info, Moon, Plus, Search, Settings2, SlidersHorizontal, Sun, Zap } from "lucide-react";
 import { useQueueStore } from "../store/useQueueStore";
+import { PRESETS } from "../store/usePresetStore";
 import { useSettingsStore } from "../store/useSettingsStore";
+import { useUiStore } from "../store/useUiStore";
+import { pickFiles, pickFolder } from "../lib/files";
+import { clearWithUndo, stripFiles, STRIPPABLE } from "../lib/stripper";
+import { plural } from "../lib/format";
 
 interface Command {
   id: string;
+  group: string;
   label: string;
-  description: string;
-  shortcut?: string;
-  action: () => void;
+  hint?: string;
+  icon: ReactNode;
+  disabled?: boolean;
+  run: () => void;
 }
 
-interface Props {
-  onStripAll: () => void;
-  onOpenSettings: () => void;
-}
+const icon = (I: typeof Plus) => <I size={15} strokeWidth={1.75} />;
 
-export function CommandPalette({ onStripAll, onOpenSettings }: Props) {
-  const [open, setOpen] = useState(false);
+export function CommandPalette() {
+  const open = useUiStore((s) => s.paletteOpen);
+  const setPalette = useUiStore((s) => s.setPalette);
   const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const { clearQueue } = useQueueStore();
-  const { setActivePreset } = useSettingsStore();
+  const files = useQueueStore((s) => s.files);
+  const isProcessing = useQueueStore((s) => s.isProcessing);
+  const { activePresetId, setActivePreset, theme, setTheme } = useSettingsStore();
+  const ready = files.filter((f) => STRIPPABLE.includes(f.status)).length;
 
-  const commands: Command[] = [
-    { id: "strip_all",   label: "Strip All Files",      description: "Process entire queue with active preset",           shortcut: "Ctrl+Enter", action: onStripAll },
-    { id: "clear",       label: "Clear Queue",           description: "Remove all files from the queue",                  shortcut: "Ctrl+W",     action: clearQueue },
-    { id: "settings",    label: "Open Settings",         description: "Configure presets, output, and preferences",       shortcut: "Ctrl+,",     action: onOpenSettings },
-    { id: "p_max",       label: "Preset: Max Privacy",   description: "Switch to Max Privacy preset",                                             action: () => setActivePreset("max_privacy") },
-    { id: "p_quality",   label: "Preset: Keep Quality",  description: "Switch to Keep Quality preset",                                            action: () => setActivePreset("keep_quality") },
-    { id: "p_social",    label: "Preset: Social Media",  description: "Switch to Social Media preset",                                            action: () => setActivePreset("social_media") },
-    { id: "p_docs",      label: "Preset: Docs Only",     description: "Switch to Documents Only preset",                                          action: () => setActivePreset("documents_only") },
-  ];
+  const commands: Command[] = useMemo(() => {
+    const ui = useUiStore.getState();
+    const dark = document.documentElement.getAttribute("data-theme") !== "light";
+    return [
+      { id: "strip", group: "Actions", label: ready ? `Strip ${plural(ready, "file")}` : "Strip files", hint: "Ctrl Enter", icon: icon(Zap), disabled: !ready || isProcessing, run: () => stripFiles() },
+      { id: "add", group: "Actions", label: "Add files", hint: "Ctrl O", icon: icon(Plus), disabled: isProcessing, run: pickFiles },
+      { id: "folder", group: "Actions", label: "Add folder", hint: "Ctrl Shift O", icon: icon(FolderPlus), disabled: isProcessing, run: pickFolder },
+      { id: "clear", group: "Actions", label: "Clear the list", icon: icon(Eraser), disabled: !files.length || isProcessing, run: clearWithUndo },
+      ...PRESETS.map((p) => ({
+        id: `preset-${p.id}`,
+        group: "Preset",
+        label: p.label,
+        hint: p.id === activePresetId ? "Current" : undefined,
+        icon: icon(SlidersHorizontal),
+        disabled: isProcessing,
+        run: () => setActivePreset(p.id),
+      })),
+      { id: "settings", group: "App", label: "Open settings", hint: "Ctrl ,", icon: icon(Settings2), run: () => ui.setSettings(true) },
+      {
+        id: "theme",
+        group: "App",
+        label: dark ? "Switch to light theme" : "Switch to dark theme",
+        hint: theme === "system" ? "Now following the system" : undefined,
+        icon: icon(dark ? Sun : Moon),
+        run: () => setTheme(dark ? "light" : "dark"),
+      },
+      { id: "about", group: "App", label: "About ZMetadata Stripper", icon: icon(Info), run: () => ui.setAbout(true) },
+    ];
+  }, [ready, isProcessing, files.length, activePresetId, setActivePreset, theme, setTheme]);
 
-  const filtered = query
-    ? commands.filter(
-        (c) =>
-          c.label.toLowerCase().includes(query.toLowerCase()) ||
-          c.description.toLowerCase().includes(query.toLowerCase())
-      )
-    : commands;
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
-        e.preventDefault();
-        setOpen((o) => !o);
-      }
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, []);
+  const q = query.trim().toLowerCase();
+  const filtered = commands.filter((c) => !q || c.label.toLowerCase().includes(q) || c.group.toLowerCase().includes(q));
+  const runnable = filtered.filter((c) => !c.disabled);
 
   useEffect(() => {
     if (open) {
       setQuery("");
-      setTimeout(() => inputRef.current?.focus(), 50);
+      setActive(0);
+      requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [open]);
 
-  const run = (cmd: Command) => {
-    cmd.action();
-    setOpen(false);
+  useEffect(() => setActive(0), [query]);
+
+  const run = (c: Command | undefined) => {
+    if (!c || c.disabled) return;
+    setPalette(false);
+    c.run();
   };
+
+  const groups = [...new Set(filtered.map((c) => c.group))];
 
   return (
     <AnimatePresence>
       {open && (
         <motion.div
+          className="fixed inset-0 z-[75] flex items-start justify-center bg-scrim pt-[14vh]"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-start justify-center pt-32"
-          style={{ background: "rgba(8,8,15,0.7)", backdropFilter: "blur(6px)" }}
-          onClick={() => setOpen(false)}
+          transition={{ duration: 0.12 }}
+          onMouseDown={() => setPalette(false)}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.93, y: -16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.93, y: -16 }}
-            transition={{ type: "spring", stiffness: 340, damping: 28 }}
-            onClick={(e) => e.stopPropagation()}
-            className="glass-card w-full max-w-xl overflow-hidden shadow-2xl"
+            role="dialog"
+            aria-label="Command palette"
+            initial={{ opacity: 0, y: -6, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.99 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="w-[min(560px,calc(100vw-48px))] overflow-hidden rounded-md bg-raised shadow-dialog"
           >
-            <div className="flex items-center gap-3 px-4 py-3 border-b border-void-700/60">
-              <span className="text-slate-500 text-sm">⌕</span>
+            <div className="flex h-11 items-center gap-2.5 border-b border-line-1 px-3.5">
+              <Search size={16} strokeWidth={1.75} className="text-text-3" />
               <input
                 ref={inputRef}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search commands…"
-                className="flex-1 bg-transparent text-sm text-slate-200 placeholder-slate-600 outline-none"
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setActive((a) => Math.min(runnable.length - 1, a + 1));
+                  } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setActive((a) => Math.max(0, a - 1));
+                  } else if (e.key === "Enter") {
+                    e.preventDefault();
+                    run(runnable[active]);
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setPalette(false);
+                  }
+                }}
+                placeholder="Type a command, like strip or preset"
+                aria-label="Search commands"
+                className="selectable h-full flex-1 bg-transparent text-sm text-text-1 outline-none placeholder:text-text-4"
               />
-              <kbd className="text-[10px] px-1.5 py-0.5 rounded border border-slate-700 text-slate-600">Esc</kbd>
+              <span className="kbd">Esc</span>
             </div>
-
-            <div className="max-h-72 overflow-y-auto py-2">
-              {filtered.length === 0 ? (
-                <p className="text-xs text-slate-600 px-4 py-3">No commands found.</p>
-              ) : (
-                filtered.map((cmd) => (
-                  <button
-                    key={cmd.id}
-                    onClick={() => run(cmd)}
-                    className="w-full text-left px-4 py-2.5 flex items-center justify-between hover:bg-violet-500/10 transition-colors"
-                  >
-                    <div>
-                      <p className="text-sm font-medium text-slate-200">{cmd.label}</p>
-                      <p className="text-xs text-slate-500">{cmd.description}</p>
-                    </div>
-                    {cmd.shortcut && (
-                      <kbd className="text-[10px] px-1.5 py-0.5 rounded border border-slate-700 text-slate-500 shrink-0 ml-4">
-                        {cmd.shortcut}
-                      </kbd>
-                    )}
-                  </button>
-                ))
-              )}
+            <div className="max-h-[min(380px,60vh)] overflow-y-auto p-1.5" role="listbox" aria-label="Commands">
+              {filtered.length === 0 && <p className="px-3 py-6 text-center text-sm text-text-3">No command matches "{query}".</p>}
+              {groups.map((g) => (
+                <div key={g} className="pb-1">
+                  <div className="px-2.5 pt-1.5 pb-1 text-xs font-[550] text-text-3">{g}</div>
+                  {filtered
+                    .filter((c) => c.group === g)
+                    .map((c) => {
+                      const idx = runnable.indexOf(c);
+                      const on = idx === active && !c.disabled;
+                      return (
+                        <div
+                          key={c.id}
+                          role="option"
+                          aria-selected={on}
+                          aria-disabled={c.disabled}
+                          onMouseMove={() => idx >= 0 && setActive(idx)}
+                          onClick={() => run(c)}
+                          className={`flex min-h-8 items-center gap-2.5 rounded-sm px-2.5 text-sm ${
+                            c.disabled ? "text-text-4" : on ? "bg-hover text-text-1" : "text-text-2"
+                          }`}
+                        >
+                          <span className={c.disabled ? "text-text-4" : "text-text-3"}>{c.icon}</span>
+                          <span className="flex-1 truncate">{c.label}</span>
+                          {c.hint && (c.hint.startsWith("Ctrl") ? <span className="kbd">{c.hint}</span> : <span className="text-xs text-text-3">{c.hint}</span>)}
+                        </div>
+                      );
+                    })}
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center gap-3 border-t border-line-1 px-3.5 py-2 text-xs text-text-3">
+              <span className="flex items-center gap-1">
+                <span className="kbd">↑</span>
+                <span className="kbd">↓</span> to move
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="kbd">Enter</span> to run
+              </span>
             </div>
           </motion.div>
         </motion.div>

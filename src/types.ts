@@ -23,8 +23,11 @@ export type FileStatus =
   | "ready"
   | "processing"
   | "clean"
+  | "partial"
   | "failed"
-  | "skipped";
+  | "unsupported";
+
+export type Overrides = Partial<Record<MetadataCategory, boolean>>;
 
 export interface QueueFile {
   id: string;
@@ -33,14 +36,16 @@ export interface QueueFile {
   size: number;
   format: string;
   status: FileStatus;
-  progress: number;
   sensitivityScore: number;
+  scoreAfter?: number;
   metadataBefore: MetadataField[];
   metadataAfter: MetadataField[];
-  fieldsInjected: MetadataField[];
-  excludedCategories: MetadataCategory[];
+  fieldsStripped: MetadataField[];
+  fieldsLeft: MetadataField[];
+  overrides: Overrides;
   thumbnail?: string;
   outputPath?: string;
+  backupPath?: string;
   bytesSaved?: number;
   error?: string;
 }
@@ -53,16 +58,19 @@ export interface StripOptions {
   strip_author: boolean;
   strip_camera: boolean;
   strip_timestamps: boolean;
+  strip_software: boolean;
   strip_icc: boolean;
   strip_iptc: boolean;
   strip_xmp: boolean;
   strip_makernotes: boolean;
   strip_thumbnail: boolean;
+  strip_other: boolean;
   inject_neutral: boolean;
   pdf_full_rewrite: boolean;
   output_mode: OutputMode;
   output_dir: string | null;
   rename_file: boolean;
+  backup_original: boolean;
 }
 
 export interface Preset {
@@ -71,21 +79,4 @@ export interface Preset {
   description: string;
 }
 
-export type ToastType = "success" | "error" | "warning" | "info";
-
-export interface Toast {
-  id: string;
-  type: ToastType;
-  message: string;
-}
-
-export interface AppSettings {
-  theme: "dark" | "light" | "system";
-  activePresetId: string;
-  outputMode: OutputMode;
-  outputDir: string | null;
-  concurrency: number;
-  autoBackup: boolean;
-  renamOnOutput: boolean;
-  minimizeToTray: boolean;
-}
+export type ThemeChoice = "dark" | "light" | "system";

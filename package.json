@@ -1,7 +1,7 @@
 {
   "name": "zmetadata-stripper",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "packageManager": "pnpm@10.33.0",
   "scripts": {
@@ -11,25 +11,22 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@react-leaflet/core": "^3.0.0",
+    "@fontsource-variable/schibsted-grotesk": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2",
     "@tauri-apps/plugin-fs": "^2",
     "@tauri-apps/plugin-notification": "^2",
     "@tauri-apps/plugin-shell": "^2.3.5",
     "framer-motion": "^11",
-    "leaflet": "^1",
     "lucide-react": "^1.11.0",
     "react": "^19",
     "react-dom": "^19",
-    "react-dropzone": "^14",
-    "react-leaflet": "^5.0.0",
     "zustand": "^5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4",
     "@tauri-apps/cli": "^2",
-    "@types/leaflet": "^1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^4",

@@ -1,68 +1,56 @@
-import { Settings } from "lucide-react";
 import { useQueueStore } from "../store/useQueueStore";
+import { useSettingsStore } from "../store/useSettingsStore";
+import { presetLabel } from "../store/usePresetStore";
+import { useUiStore } from "../store/useUiStore";
+import { plural } from "../lib/format";
 
-function fmt(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
+const OUTPUT_LABEL = {
+  Overwrite: "Overwrites originals",
+  SaveCopy: "Saves a clean copy",
+  CustomDir: "Saves to a folder",
+} as const;
 
-export function StatusBar({ onSettings }: { onSettings: () => void }) {
+export function StatusBar() {
   const files = useQueueStore((s) => s.files);
+  const batch = useQueueStore((s) => s.batch);
+  const { activePresetId, outputMode, autoBackup } = useSettingsStore();
+  const setSettings = useUiStore((s) => s.setSettings);
 
-  const total = files.length;
-  const clean = files.filter((f) => f.status === "clean").length;
-  const processing = files.filter((f) => f.status === "processing").length;
-  const totalSaved = files.reduce((acc, f) => acc + (f.bytesSaved ?? 0), 0);
-  const gpsCount = files.filter((f) =>
-    f.metadataBefore.some((m) => m.category === "Gps")
-  ).length;
+  const cleaned = files.filter((f) => f.status === "clean" || f.status === "partial").length;
+  const failed = files.filter((f) => f.status === "failed").length;
+  const waiting = files.filter((f) => f.status === "ready").length;
 
   return (
-    <div
-      className="flex items-center justify-between h-8 px-4 text-xs text-slate-500 shrink-0"
-      style={{
-        background: "rgba(8,8,15,0.95)",
-        borderTop: "1px solid rgba(28,28,48,0.8)",
-      }}
-    >
-      <div className="flex items-center gap-4">
-        <span>
-          <span className="text-slate-400">{total}</span> files
+    <footer className="flex h-(--statusbar-h) shrink-0 items-center justify-between gap-4 border-t border-line-1 bg-ground px-3.5 text-xs text-text-3">
+      <div className="num flex items-center gap-4" aria-live="polite">
+        {files.length === 0 ? (
+          <span>No files yet</span>
+        ) : (
+          <>
+            <span>{plural(files.length, "file")}</span>
+            {batch && (
+              <span className="text-text-2">
+                Stripping {Math.min(batch.done + 1, batch.total)} of {batch.total}
+              </span>
+            )}
+            {!batch && waiting > 0 && <span>{waiting} waiting</span>}
+            {cleaned > 0 && <span className="text-ok">{cleaned} cleaned</span>}
+            {failed > 0 && <span className="text-danger">{failed} failed</span>}
+          </>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={() => setSettings(true)}
+        className="flex h-6 items-center gap-2 rounded-sm px-2 text-text-3 transition-[background-color,color] duration-(--dur-quick) hover:bg-hover hover:text-text-1"
+      >
+        <span>{presetLabel(activePresetId)}</span>
+        <span aria-hidden className="h-3 w-px bg-line-2" />
+        <span className={outputMode === "Overwrite" && !autoBackup ? "text-warn" : ""}>
+          {OUTPUT_LABEL[outputMode]}
+          {outputMode === "Overwrite" && autoBackup ? ", backup on" : ""}
         </span>
-        {clean > 0 && (
-          <span>
-            <span className="text-emerald-400">{clean}</span> cleaned
-          </span>
-        )}
-        {processing > 0 && (
-          <span>
-            <span className="text-violet-400">{processing}</span> processing
-          </span>
-        )}
-        {totalSaved > 0 && (
-          <span>
-            <span className="text-cyan-400">{fmt(totalSaved)}</span> stripped
-          </span>
-        )}
-        {gpsCount > 0 && (
-          <span>
-            <span className="text-red-400">{gpsCount}</span> GPS removed
-          </span>
-        )}
-      </div>
-
-      <div className="flex items-center gap-3">
-        <span className="text-slate-600">pnpm · Tauri v2 · Rust</span>
-        <button
-          onClick={onSettings}
-          className="flex items-center gap-1.5 text-slate-600 hover:text-slate-300 transition-colors rounded px-1.5 py-0.5 hover:bg-white/5"
-          title="Settings (Ctrl+,)"
-        >
-          <Settings size={11} />
-        </button>
-        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Ready" />
-      </div>
-    </div>
+      </button>
+    </footer>
   );
 }
